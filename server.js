@@ -71,6 +71,22 @@ const server = http.createServer((req, res) => {
     });
   }
 
+  // --- storage DELETE ---
+  if (req.method === "POST" && pathname === "/api/storage/delete") {
+    return readBody(req, (err, raw) => {
+      if (err) return sendJson(res, 413, { error: "payload too large" });
+      let parsed;
+      try { parsed = JSON.parse(raw); } catch (e) { return sendJson(res, 400, { error: "bad json" }); }
+      if (!parsed || typeof parsed.key !== "string") return sendJson(res, 400, { error: "missing key" });
+      try {
+        fs.rmSync(keyToFile(parsed.key), { force: true }); // no error if absent
+        return sendJson(res, 200, { ok: true });
+      } catch (e) {
+        return sendJson(res, 500, { error: "delete failed" });
+      }
+    });
+  }
+
   // --- health check ---
   if (req.method === "GET" && pathname === "/healthz") {
     return sendJson(res, 200, { ok: true });

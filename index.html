@@ -126,6 +126,10 @@
   .sub-head .who{font-weight:700;font-size:15.5px}
   .sub-head .meta{font-size:13px;color:var(--muted)}
   .sub-head .spacer{flex:1}
+  .sub-actions{display:flex;gap:8px;align-items:center;flex-shrink:0}
+  .sub-head .del:hover{color:var(--rec);border-color:var(--rec);background:transparent}
+  .dl-link{font-size:12.5px;color:var(--brass-deep);text-decoration:none;border-bottom:1px solid transparent;margin-left:10px}
+  .dl-link:hover{border-color:var(--brass)}
   .chev{transition:.25s;color:var(--muted)}
   .sub.open .chev{transform:rotate(90deg)}
   .sub-body{padding:0 18px 6px;display:none}
@@ -175,6 +179,15 @@ window.storage = {
       body:JSON.stringify({key, value:String(value)})
     });
     if(!r.ok) throw new Error("storage set failed");
+    return true;
+  },
+  async del(key){
+    const r = await fetch("/api/storage/delete",{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({key})
+    });
+    if(!r.ok) throw new Error("storage delete failed");
     return true;
   }
 };
@@ -247,6 +260,10 @@ async function sGet(key){
 async function sSet(key,val){
   if(hasStore){ try{ const r=await window.storage.set(key,val,true); if(r) return true; }catch(e){} }
   mem[key]=val; return true;
+}
+async function sDel(key){
+  if(hasStore && window.storage.del){ try{ await window.storage.del(key); return true; }catch(e){} }
+  delete mem[key]; return true;
 }
 const IDX="exam:index";
 async function getIndex(){ const raw=await sGet(IDX); try{return raw?JSON.parse(raw):[];}catch(e){return [];} }
@@ -610,6 +627,11 @@ async function rReviewer(){
             <div class="who">${esc(s.name)}</div>
             <div class="meta">${esc(s.email)} · ${fmtDate(s.submittedAt)} · ${s.count} response${s.count===1?'':'s'}</div>
           </div>
+          <div class="spacer"></div>
+          <div class="sub-actions">
+            <button class="btn ghost sm dl" data-id="${s.id}">⬇ Download</button>
+            <button class="btn ghost sm del" data-id="${s.id}">🗑 Delete</button>
+          </div>
         </div>
         <div class="sub-body" id="body-${s.id}"></div>
       </div>`).join("");
@@ -621,12 +643,134 @@ async function rReviewer(){
   $("#refresh").onclick=()=>rReviewer();
 
   document.querySelectorAll(".sub").forEach(el=>{
-    el.querySelector(".sub-head").onclick=async()=>{
+    el.querySelector(".sub-head").onclick=async(e)=>{
+      if(e.target.closest(".sub-actions")) return; // clicks on action buttons don't toggle
       const open=el.classList.toggle("open");
       const body=el.querySelector(".sub-body");
       if(open && !body.dataset.loaded){ await loadSubmission(el.dataset.id, body); body.dataset.loaded="1"; }
     };
   });
+  document.querySelectorAll(".sub .dl").forEach(b=>{
+    b.onclick=e=>{ e.stopPropagation(); downloadSubmission(b.dataset.id, b); };
+  });
+  document.querySelectorAll(".sub .del").forEach(b=>{
+    b.onclick=e=>{ e.stopPropagation(); deleteSubmission(b.dataset.id, b); };
+  });
+}
+
+/* ---------- Download / delete a submission ---------- */
+const _crcTable=(()=>{const t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
+function crc32(bytes){let c=0xFFFFFFFF;for(let i=0;i<bytes.length;i++)c=_crcTable[(c^bytes[i])&0xFF]^(c>>>8);return (c^0xFFFFFFFF)>>>0;}
+function strBytes(s){return new TextEncoder().encode(s);}
+function dataUrlToBytes(dataUrl){
+  const comma=dataUrl.indexOf(","); const bin=atob(dataUrl.slice(comma+1));
+  const len=bin.length, out=new Uint8Array(len);
+  for(let i=0;i<len;i++) out[i]=bin.charCodeAt(i);
+  return out;
+}
+function dataUrlExt(dataUrl){
+  const m=/^data:audio\/([a-z0-9.+-]+)/i.exec(dataUrl||"");
+  const t=m?m[1].toLowerCase():"webm";
+  if(t.includes("mp4")||t.includes("mpeg")||t.includes("m4a")) return "mp4";
+  if(t.includes("ogg")) return "ogg";
+  if(t.includes("wav")) return "wav";
+  return "webm";
+}
+function buildZip(files){ // files: [{name, bytes}], stored (no compression)
+  const parts=[], central=[]; let offset=0;
+  for(const f of files){
+    const nameB=strBytes(f.name), data=f.bytes, crc=crc32(data);
+    const local=new Uint8Array(30+nameB.length), dv=new DataView(local.buffer);
+    dv.setUint32(0,0x04034b50,true); dv.setUint16(4,20,true); dv.setUint16(6,0,true);
+    dv.setUint16(8,0,true); dv.setUint16(10,0,true); dv.setUint16(12,0,true);
+    dv.setUint32(14,crc,true); dv.setUint32(18,data.length,true); dv.setUint32(22,data.length,true);
+    dv.setUint16(26,nameB.length,true); dv.setUint16(28,0,true); local.set(nameB,30);
+    parts.push(local,data);
+    const cen=new Uint8Array(46+nameB.length), cv=new DataView(cen.buffer);
+    cv.setUint32(0,0x02014b50,true); cv.setUint16(4,20,true); cv.setUint16(6,20,true);
+    cv.setUint16(8,0,true); cv.setUint16(10,0,true); cv.setUint16(12,0,true); cv.setUint16(14,0,true);
+    cv.setUint32(16,crc,true); cv.setUint32(20,data.length,true); cv.setUint32(24,data.length,true);
+    cv.setUint16(28,nameB.length,true); cv.setUint16(30,0,true); cv.setUint16(32,0,true);
+    cv.setUint16(34,0,true); cv.setUint16(36,0,true); cv.setUint32(38,0,true); cv.setUint32(42,offset,true);
+    cen.set(nameB,46); central.push(cen); offset+=local.length+data.length;
+  }
+  let centralSize=0; for(const c of central) centralSize+=c.length;
+  const end=new Uint8Array(22), ev=new DataView(end.buffer);
+  ev.setUint32(0,0x06054b50,true); ev.setUint16(4,0,true); ev.setUint16(6,0,true);
+  ev.setUint16(8,files.length,true); ev.setUint16(10,files.length,true);
+  ev.setUint32(12,centralSize,true); ev.setUint32(16,offset,true); ev.setUint16(20,0,true);
+  const all=[...parts,...central,end]; let total=0; for(const p of all) total+=p.length;
+  const buf=new Uint8Array(total); let pos=0; for(const p of all){ buf.set(p,pos); pos+=p.length; }
+  return buf;
+}
+function triggerDownload(bytes, filename, mime){
+  const blob=new Blob([bytes],{type:mime||"application/octet-stream"});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement("a"); a.href=url; a.download=filename;
+  document.body.appendChild(a); a.click();
+  setTimeout(()=>{ URL.revokeObjectURL(url); a.remove(); },1500);
+}
+function safeName(s){ return (s||"submission").replace(/[^a-z0-9_-]+/gi,"_").replace(/^_+|_+$/g,"")||"submission"; }
+
+async function downloadSubmission(id, btn){
+  const old=btn.textContent; btn.disabled=true; btn.textContent="Preparing…";
+  try{
+    const raw=await sGet(`exam:sub:${id}`);
+    if(!raw){ alert("Could not load this submission."); return; }
+    const rec=JSON.parse(raw);
+    const lines=[];
+    lines.push(`Candidate: ${rec.name}`);
+    lines.push(`Email: ${rec.email}`);
+    if(rec.phone) lines.push(`Phone: ${rec.phone}`);
+    if(rec.experience) lines.push(`Years of sales experience: ${rec.experience}`);
+    if(rec.position) lines.push(`Position: ${rec.position}`);
+    lines.push(`Submitted: ${fmtDate(rec.submittedAt)}`);
+    lines.push("");
+    const files=[]; let n=0;
+    for(const a of rec.answers){
+      const q=EXAM.find(x=>x.id===a.qid)||{};
+      lines.push(`=== ${a.title||q.title||a.qid} ===`);
+      if(a.empty){ lines.push("(no response)"); }
+      else if(a.type==="write"){ lines.push(a.text||""); }
+      else if(a.type==="speak"){
+        const dataUrl=await sGet(a.audioKey);
+        if(dataUrl){
+          n++;
+          const fname=`${String(n).padStart(2,"0")}_${safeName(a.qid)}.${dataUrlExt(dataUrl)}`;
+          files.push({name:fname, bytes:dataUrlToBytes(dataUrl)});
+          lines.push(`[recording: ${fname} · ${fmtTime(a.duration||0)}]`);
+        } else { lines.push("(recording unavailable)"); }
+      }
+      lines.push("");
+    }
+    files.unshift({name:"answers.txt", bytes:strBytes(lines.join("\n"))});
+    const zip=buildZip(files);
+    triggerDownload(zip, `${safeName(rec.name)}_assessment.zip`, "application/zip");
+  }catch(e){
+    alert("Download failed: "+(e&&e.message||e));
+  }finally{
+    btn.disabled=false; btn.textContent=old;
+  }
+}
+
+async function deleteSubmission(id, btn){
+  if(!confirm("Delete this submission and all of its recordings? This cannot be undone.")) return;
+  if(btn){ btn.disabled=true; btn.textContent="Deleting…"; }
+  try{
+    const raw=await sGet(`exam:sub:${id}`);
+    if(raw){
+      try{
+        const rec=JSON.parse(raw);
+        for(const a of rec.answers){ if(a.type==="speak"&&a.audioKey) await sDel(a.audioKey); }
+      }catch(e){}
+    }
+    await sDel(`exam:sub:${id}`);
+    const idx=(await getIndex()).filter(s=>s.id!==id);
+    await setIndex(idx);
+  }catch(e){
+    alert("Delete failed: "+(e&&e.message||e));
+  }
+  rReviewer();
 }
 
 async function loadSubmission(id, container){
