@@ -1,0 +1,13 @@
+{
+  "name": "50deeds-spoken-assessment",
+  "version": "1.0.0",
+  "private": true,
+  "description": "50deeds.com sales spoken-English assessment — applicant flow + reviewer dashboard",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

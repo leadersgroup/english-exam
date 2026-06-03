@@ -1,0 +1,665 @@
+<!--
+  50deeds.com — Spoken English Sales Assessment
+  Single-file app. Applicant flow + Reviewer dashboard.
+  Audio is recorded in-browser and saved to shared persistent storage.
+-->
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>50deeds — Sales Talent Assessment</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+<style>
+  :root{
+    --ink:#211B17;
+    --bg:#F4EFE6;
+    --bg2:#EAE1D2;
+    --card:#FBF8F2;
+    --brass:#9C7A43;
+    --brass-deep:#7A5E30;
+    --green:#33463F;
+    --green-soft:#41584F;
+    --line:#DBD1C0;
+    --muted:#736A5D;
+    --rec:#A33A2B;
+    --ok:#3C6B4F;
+    --shadow:0 1px 2px rgba(33,27,23,.04), 0 12px 30px -12px rgba(33,27,23,.18);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    font-family:"Hanken Grotesk",system-ui,sans-serif;
+    color:var(--ink);
+    background:var(--bg);
+    background-image:
+      radial-gradient(1200px 600px at 80% -10%, rgba(156,122,67,.10), transparent 60%),
+      radial-gradient(900px 500px at -10% 110%, rgba(51,70,63,.08), transparent 55%);
+    min-height:100vh;
+    line-height:1.5;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:760px;margin:0 auto;padding:28px 22px 80px}
+  header.brand{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:26px}
+  .mark{display:flex;align-items:baseline;gap:10px}
+  .mark .num{font-family:"Fraunces",serif;font-weight:600;font-size:26px;letter-spacing:-.5px;color:var(--ink)}
+  .mark .num b{color:var(--brass-deep)}
+  .mark .tag{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);border-left:1px solid var(--line);padding-left:10px}
+  .modeswitch{font-size:12.5px;color:var(--muted);text-decoration:none;border-bottom:1px solid transparent;transition:.2s}
+  .modeswitch:hover{color:var(--brass-deep);border-color:var(--brass)}
+
+  .card{
+    background:var(--card);border:1px solid var(--line);border-radius:14px;
+    box-shadow:var(--shadow);padding:30px 28px;animation:rise .45s cubic-bezier(.2,.7,.2,1) both;
+  }
+  @keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+  h1{font-family:"Fraunces",serif;font-weight:600;font-size:30px;line-height:1.12;letter-spacing:-.4px;margin:0 0 8px}
+  h2{font-family:"Fraunces",serif;font-weight:600;font-size:21px;margin:0 0 4px;letter-spacing:-.2px}
+  .lede{color:var(--muted);font-size:15px;margin:0 0 22px;max-width:54ch}
+  .eyebrow{font-size:11.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--brass-deep);font-weight:600;margin-bottom:12px}
+
+  label{display:block;font-size:13px;font-weight:600;margin:0 0 6px;color:var(--ink)}
+  input[type=text],input[type=email],input[type=password],textarea{
+    width:100%;font-family:inherit;font-size:15px;color:var(--ink);background:#fff;
+    border:1px solid var(--line);border-radius:9px;padding:11px 13px;transition:.15s;
+  }
+  textarea{resize:vertical;min-height:96px}
+  input:focus,textarea:focus{outline:none;border-color:var(--brass);box-shadow:0 0 0 3px rgba(156,122,67,.15)}
+  .field{margin-bottom:16px}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media(max-width:560px){.row{grid-template-columns:1fr}}
+
+  .btn{
+    appearance:none;border:none;cursor:pointer;font-family:inherit;font-weight:600;font-size:15px;
+    background:var(--ink);color:#FBF8F2;padding:12px 22px;border-radius:10px;transition:.18s;
+    display:inline-flex;align-items:center;gap:9px;
+  }
+  .btn:hover{background:#000;transform:translateY(-1px)}
+  .btn:disabled{opacity:.4;cursor:not-allowed;transform:none}
+  .btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+  .btn.ghost:hover{background:var(--bg2);transform:none}
+  .btn.brass{background:var(--brass-deep)}
+  .btn.brass:hover{background:#684f28}
+  .btn.danger{background:var(--rec)}
+  .btn.sm{padding:8px 14px;font-size:13.5px;border-radius:8px}
+  .btnrow{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:26px}
+  .spacer{flex:1}
+
+  .hint{font-size:13px;color:var(--muted);margin-top:6px}
+  .pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;background:var(--bg2);color:var(--muted);padding:4px 10px;border-radius:999px}
+
+  /* progress */
+  .progress{display:flex;gap:6px;margin-bottom:22px}
+  .progress .seg{height:4px;flex:1;border-radius:99px;background:var(--bg2)}
+  .progress .seg.done{background:var(--brass)}
+  .progress .seg.cur{background:var(--ink)}
+
+  /* prompt block */
+  .prompt{background:var(--bg2);border:1px solid var(--line);border-radius:11px;padding:16px 18px;margin:18px 0}
+  .prompt .qmeta{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+  .prompt .qmeta .pill{background:#fff}
+  .script{font-size:15.5px;line-height:1.66;color:var(--ink)}
+  .script.read{font-family:"Fraunces",serif;font-size:17px;line-height:1.7}
+  .terms{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+  .terms span{background:#fff;border:1px solid var(--line);border-radius:7px;padding:6px 11px;font-size:14.5px;font-weight:500}
+  ul.obj{margin:6px 0 0;padding-left:18px}
+  ul.obj li{margin:7px 0;font-size:15px}
+
+  /* recorder */
+  .recorder{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-top:18px;
+    background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+  .rec-dot{width:11px;height:11px;border-radius:50%;background:var(--line)}
+  .rec-dot.live{background:var(--rec);box-shadow:0 0 0 0 rgba(163,58,43,.5);animation:pulse 1.3s infinite}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(163,58,43,.45)}70%{box-shadow:0 0 0 12px rgba(163,58,43,0)}100%{box-shadow:0 0 0 0 rgba(163,58,43,0)}}
+  .timer{font-family:"Fraunces",serif;font-variant-numeric:tabular-nums;font-size:22px;font-weight:600;min-width:74px}
+  .recstate{font-size:13px;color:var(--muted)}
+  audio{height:38px}
+  .recorded-badge{display:inline-flex;align-items:center;gap:6px;color:var(--ok);font-weight:600;font-size:13.5px}
+
+  .note{font-size:13px;color:var(--muted);background:var(--bg2);border-radius:9px;padding:11px 14px;margin-top:18px;border:1px solid var(--line)}
+  .err{color:var(--rec);font-size:13.5px;margin-top:10px;font-weight:500}
+
+  /* reviewer */
+  .sub{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:14px;overflow:hidden}
+  .sub-head{display:flex;align-items:center;gap:14px;padding:16px 18px;cursor:pointer;transition:.15s}
+  .sub-head:hover{background:var(--bg2)}
+  .sub-head .who{font-weight:700;font-size:15.5px}
+  .sub-head .meta{font-size:13px;color:var(--muted)}
+  .sub-head .spacer{flex:1}
+  .chev{transition:.25s;color:var(--muted)}
+  .sub.open .chev{transform:rotate(90deg)}
+  .sub-body{padding:0 18px 6px;display:none}
+  .sub.open .sub-body{display:block;animation:rise .3s both}
+  .ans{border-top:1px solid var(--line);padding:16px 0}
+  .ans h3{font-family:"Fraunces",serif;font-size:16px;margin:0 0 4px}
+  .ans .qp{font-size:13.5px;color:var(--muted);margin:0 0 10px}
+  .ans .txt{background:var(--bg2);border-radius:8px;padding:10px 12px;font-size:14.5px;white-space:pre-wrap}
+  .empty{text-align:center;color:var(--muted);padding:50px 0;font-size:15px}
+  .loadbtn{font-size:13px}
+  .toolbar{display:flex;gap:10px;align-items:center;margin-bottom:18px;flex-wrap:wrap}
+  .count{font-size:13px;color:var(--muted)}
+  .center{text-align:center}
+  .big-ok{width:54px;height:54px;border-radius:50%;background:var(--green);display:flex;align-items:center;justify-content:center;margin:0 auto 18px}
+  .foot{text-align:center;font-size:12px;color:var(--muted);margin-top:30px}
+  a.link{color:var(--brass-deep)}
+</style>
+
+<div class="wrap">
+  <header class="brand">
+    <div class="mark">
+      <span class="num"><b>50</b>deeds</span>
+      <span class="tag">Talent Assessment</span>
+    </div>
+    <a href="#" class="modeswitch" id="modeSwitch">Reviewer sign-in →</a>
+  </header>
+  <div id="app"></div>
+  <div class="foot">50deeds.com · Sales Spoken-English Assessment · Powered by Leaders Law Firm LLC</div>
+</div>
+
+<script>
+/* ============================ STORAGE SHIM ============================
+   On Claude.ai, window.storage is provided by the host. On Railway we
+   provide a compatible shim backed by the server's /api/storage endpoints
+   so submissions persist server-side and are shared across all users. */
+window.storage = {
+  async get(key){
+    const r = await fetch("/api/storage/get?key="+encodeURIComponent(key));
+    if(!r.ok) throw new Error("storage get failed");
+    const d = await r.json();
+    return (d && d.value != null) ? { value:d.value } : null;
+  },
+  async set(key, value){
+    const r = await fetch("/api/storage/set",{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({key, value:String(value)})
+    });
+    if(!r.ok) throw new Error("storage set failed");
+    return true;
+  }
+};
+</script>
+
+<script>
+/* ============================ CONFIG ============================ */
+const CONFIG = {
+  position: "Sales Representative — Attorney Cold-Call Outreach",
+  reviewerEmail: "eshen@leadersgroup.us",
+  reviewerPasscode: "deeds-review",   // ← change this and share only with reviewers
+  maxRecordSeconds: 120,
+  notifyOnSubmit: false               // email notify only works inside Claude.ai; disabled on Railway
+};
+
+/* The exam. type: "speak" = record audio. "write" = typed (optional). */
+const EXAM = [
+  {
+    id:"intro", type:"speak", limit:60, required:true,
+    title:"1 · Introduction",
+    instruction:"Tell us about yourself. State your name, your sales background, and why you'd be effective calling attorneys. Speak naturally — this warms you up.",
+    block:null
+  },
+  {
+    id:"script", type:"speak", limit:90, required:true,
+    title:"2 · Read the opener aloud",
+    instruction:"Read this cold-call opener clearly, at a natural pace, as if a real attorney is on the line.",
+    block:{kind:"read", text:"Hi, this is [your name] calling from 50deeds dot com. We're a nationwide deed preparation and recording service built specifically for trust and estate planning attorneys. When you fund a client's revocable living trust, we prepare the quitclaim or warranty deed, handle the county recording in any of three-thousand-plus counties, and turn it around in four to twelve hours for a flat two-hundred ninety-nine dollars. Do you currently handle deed preparation and recording in-house, or do you outsource it?"}
+  },
+  {
+    id:"pitch", type:"speak", limit:90, required:true,
+    title:"3 · Impromptu value pitch",
+    instruction:"No script. You have up to 90 seconds. An estate attorney says: \"We just do the deeds ourselves.\" Convince them to try 50deeds.com.",
+    block:null
+  },
+  {
+    id:"objections", type:"speak", limit:90, required:true,
+    title:"4 · Objection handling",
+    instruction:"Respond aloud to BOTH objections below, one after the other. We're listening for composure, clarity, and persuasion.",
+    block:{kind:"obj", items:[
+      "Why would I trust an outside company with my client's property records?",
+      "$299 sounds fine — but how do I know the recording will actually be accepted by the county?"
+    ]}
+  },
+  {
+    id:"pronunciation", type:"speak", limit:60, required:true,
+    title:"5 · Pronunciation & clarity",
+    instruction:"Read each legal term clearly and distinctly. These come up constantly on calls.",
+    block:{kind:"terms", items:[
+      "quitclaim deed","warranty deed","grantor","grantee","beneficiary",
+      "revocable living trust","fiduciary","ancillary probate","encumbrance",
+      "recordation","transfer-on-death deed","lady bird deed"
+    ]}
+  },
+  {
+    id:"writing", type:"write", required:false,
+    title:"6 · Written follow-up (optional)",
+    instruction:"Briefly (2–4 sentences), draft the follow-up email you'd send after a call where the attorney said \"send something over.\"",
+    block:null
+  }
+];
+
+/* ============================ STORAGE ============================ */
+const mem = {}; // fallback if persistent storage unavailable (e.g. local preview)
+const hasStore = typeof window !== "undefined" && window.storage;
+async function sGet(key){
+  if(hasStore){ try{ const r=await window.storage.get(key,true); return r?r.value:null; }catch(e){ return (key in mem)?mem[key]:null; } }
+  return (key in mem)?mem[key]:null;
+}
+async function sSet(key,val){
+  if(hasStore){ try{ const r=await window.storage.set(key,val,true); if(r) return true; }catch(e){} }
+  mem[key]=val; return true;
+}
+const IDX="exam:index";
+async function getIndex(){ const raw=await sGet(IDX); try{return raw?JSON.parse(raw):[];}catch(e){return [];} }
+async function setIndex(a){ await sSet(IDX,JSON.stringify(a)); }
+
+/* ============================ HELPERS ============================ */
+const $ = sel => document.querySelector(sel);
+const app = () => $("#app");
+const esc = s => (s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]));
+const fmtTime = s => `${String(Math.floor(s/60)).padStart(1,"0")}:${String(s%60).padStart(2,"0")}`;
+const fmtDate = ts => new Date(ts).toLocaleString(undefined,{month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit"});
+const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+
+/* ============================ STATE ============================ */
+let state = { screen:"welcome", applicant:null, answers:{}, qi:0 };
+
+/* ============================ AUDIO RECORDER ============================ */
+function pickMime(){
+  const opts=["audio/webm;codecs=opus","audio/webm","audio/mp4","audio/ogg"];
+  for(const m of opts){ if(window.MediaRecorder && MediaRecorder.isTypeSupported(m)) return m; }
+  return "";
+}
+class Recorder{
+  constructor(){ this.stream=null;this.mr=null;this.chunks=[];this.mime="";this.tick=null;this.sec=0;this.onTick=null;this.onStop=null;this.limit=120; }
+  async ensure(){
+    if(this.stream) return true;
+    this.stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
+    return true;
+  }
+  start(limit,onTick,onStop){
+    this.limit=limit; this.onTick=onTick; this.onStop=onStop; this.chunks=[]; this.sec=0;
+    this.mime=pickMime();
+    this.mr=new MediaRecorder(this.stream, this.mime?{mimeType:this.mime,audioBitsPerSecond:32000}:{audioBitsPerSecond:32000});
+    this.mr.ondataavailable=e=>{ if(e.data&&e.data.size) this.chunks.push(e.data); };
+    this.mr.onstop=()=>{
+      const blob=new Blob(this.chunks,{type:this.mime||"audio/webm"});
+      const reader=new FileReader();
+      reader.onloadend=()=>{ if(this.onStop) this.onStop(reader.result, this.sec); };
+      reader.readAsDataURL(blob);
+    };
+    this.mr.start();
+    this.onTick&&this.onTick(0);
+    this.tick=setInterval(()=>{
+      this.sec++; this.onTick&&this.onTick(this.sec);
+      if(this.sec>=this.limit) this.stop();
+    },1000);
+  }
+  stop(){ if(this.tick){clearInterval(this.tick);this.tick=null;} if(this.mr&&this.mr.state!=="inactive"){ try{this.mr.stop();}catch(e){} } }
+  release(){ this.stop(); if(this.stream){ this.stream.getTracks().forEach(t=>t.stop()); this.stream=null; } }
+}
+const recorder = new Recorder();
+
+/* ============================ RENDER: ROUTER ============================ */
+function render(){
+  const m=$("#modeSwitch");
+  if(state.screen==="welcome"||state.screen==="login"||state.screen.startsWith("exam")||state.screen==="done"){
+    m.textContent="Reviewer sign-in →"; m.style.display="inline";
+  } else { m.style.display="none"; }
+  ({welcome:rWelcome, login:rLogin, examIntro:rExamIntro, exam:rExam, done:rDone,
+    reviewerLogin:rReviewerLogin, reviewer:rReviewer}[state.screen]||rWelcome)();
+}
+
+/* ---------- Welcome ---------- */
+function rWelcome(){
+  app().innerHTML=`
+    <div class="card">
+      <div class="eyebrow">${esc(CONFIG.position)}</div>
+      <h1>Spoken English Assessment</h1>
+      <p class="lede">This short assessment lets us hear how you sound on a real sales call. You'll record six brief spoken responses — an introduction, a script read, a live pitch, objection handling, and a pronunciation check. It takes about 8–10 minutes.</p>
+      <div class="prompt">
+        <div class="script">
+          <strong>What you'll need:</strong> a quiet space, a working microphone, and a few uninterrupted minutes.
+          Each question shows a timer. You can re-record any answer before moving on.
+        </div>
+      </div>
+      <div class="btnrow">
+        <button class="btn" id="begin">Begin assessment →</button>
+        <span class="pill">⏱ ~10 minutes</span>
+        <span class="pill">🎤 microphone required</span>
+      </div>
+    </div>`;
+  $("#begin").onclick=()=>{ state.screen="login"; render(); };
+}
+
+/* ---------- Applicant login ---------- */
+function rLogin(){
+  app().innerHTML=`
+    <div class="card">
+      <div class="eyebrow">Applicant sign-in</div>
+      <h1>Tell us who you are</h1>
+      <p class="lede">Your responses will be linked to this information and sent to the hiring manager.</p>
+      <div class="row">
+        <div class="field"><label>Full name *</label><input id="f_name" type="text" placeholder="Jane Candidate" autocomplete="name"></div>
+        <div class="field"><label>Email *</label><input id="f_email" type="email" placeholder="you@email.com" autocomplete="email"></div>
+      </div>
+      <div class="row">
+        <div class="field"><label>Phone</label><input id="f_phone" type="text" placeholder="(555) 000-0000" autocomplete="tel"></div>
+        <div class="field"><label>Years of sales experience</label><input id="f_exp" type="text" placeholder="e.g. 3"></div>
+      </div>
+      <div class="err" id="loginErr" style="display:none"></div>
+      <div class="btnrow">
+        <button class="btn ghost sm" id="back">← Back</button>
+        <div class="spacer"></div>
+        <button class="btn" id="next">Continue →</button>
+      </div>
+    </div>`;
+  $("#back").onclick=()=>{state.screen="welcome";render();};
+  $("#next").onclick=()=>{
+    const name=$("#f_name").value.trim(), email=$("#f_email").value.trim();
+    if(!name||!email||!/.+@.+\..+/.test(email)){ const e=$("#loginErr"); e.style.display="block"; e.textContent="Please enter your name and a valid email address."; return; }
+    state.applicant={name,email,phone:$("#f_phone").value.trim(),experience:$("#f_exp").value.trim()};
+    state.screen="examIntro"; render();
+  };
+}
+
+/* ---------- Exam intro / mic check ---------- */
+function rExamIntro(){
+  app().innerHTML=`
+    <div class="card">
+      <div class="eyebrow">Microphone check</div>
+      <h1>Let's test your mic</h1>
+      <p class="lede">Click below to allow microphone access, then record a quick 3–5 second test and play it back. If you can hear yourself clearly, you're ready.</p>
+      <div class="recorder" id="mc">
+        <span class="rec-dot" id="mcDot"></span>
+        <span class="timer" id="mcTimer">0:00</span>
+        <button class="btn brass sm" id="mcStart">Allow mic & record test</button>
+        <span class="recstate" id="mcState">Microphone not started</span>
+      </div>
+      <div id="mcPlay" style="margin-top:14px"></div>
+      <div class="err" id="mcErr" style="display:none"></div>
+      <div class="note">🔒 Recordings are saved securely so the hiring manager can listen. Speak as if you're on a live call.</div>
+      <div class="btnrow">
+        <button class="btn ghost sm" id="back">← Back</button>
+        <div class="spacer"></div>
+        <button class="btn" id="start" disabled>Start the assessment →</button>
+      </div>
+    </div>`;
+  $("#back").onclick=()=>{state.screen="login";render();};
+  let recording=false;
+  $("#mcStart").onclick=async ()=>{
+    try{
+      await recorder.ensure();
+    }catch(e){
+      const er=$("#mcErr"); er.style.display="block";
+      er.textContent="Microphone access was blocked. Please allow microphone permission in your browser and try again.";
+      return;
+    }
+    if(!recording){
+      recording=true;
+      $("#mcDot").classList.add("live"); $("#mcState").textContent="Recording test… click to stop";
+      $("#mcStart").textContent="Stop test";
+      recorder.start(5,(s)=>{$("#mcTimer").textContent=fmtTime(s);},(dataUrl)=>{
+        recording=false; $("#mcDot").classList.remove("live");
+        $("#mcStart").textContent="Re-record test"; $("#mcState").textContent="Test recorded — play it back below";
+        $("#mcPlay").innerHTML=`<audio controls src="${dataUrl}"></audio>`;
+        $("#start").disabled=false;
+      });
+    } else {
+      recorder.stop();
+    }
+  };
+  $("#start").onclick=()=>{ state.qi=0; state.screen="exam"; render(); };
+}
+
+/* ---------- Exam question ---------- */
+function rExam(){
+  const q=EXAM[state.qi];
+  const total=EXAM.length;
+  const segs=EXAM.map((_,i)=>`<div class="seg ${i<state.qi?'done':i===state.qi?'cur':''}"></div>`).join("");
+  let blockHtml="";
+  if(q.block){
+    if(q.block.kind==="read") blockHtml=`<div class="prompt"><div class="qmeta"><span class="pill">Read aloud</span></div><div class="script read">"${esc(q.block.text)}"</div></div>`;
+    if(q.block.kind==="obj") blockHtml=`<div class="prompt"><div class="qmeta"><span class="pill">Respond to both</span></div><ul class="obj">${q.block.items.map(i=>`<li>"${esc(i)}"</li>`).join("")}</ul></div>`;
+    if(q.block.kind==="terms") blockHtml=`<div class="prompt"><div class="qmeta"><span class="pill">Read each clearly</span></div><div class="terms">${q.block.items.map(t=>`<span>${esc(t)}</span>`).join("")}</div></div>`;
+  }
+  const existing=state.answers[q.id];
+  const isLast=state.qi===total-1;
+
+  app().innerHTML=`
+    <div class="card">
+      <div class="progress">${segs}</div>
+      <div class="eyebrow">Question ${state.qi+1} of ${total}</div>
+      <h1>${esc(q.title)}</h1>
+      <p class="lede">${esc(q.instruction)}</p>
+      ${blockHtml}
+      <div id="answerArea"></div>
+      <div class="err" id="qErr" style="display:none"></div>
+      <div class="btnrow">
+        <button class="btn ghost sm" id="prev" ${state.qi===0?'disabled':''}>← Previous</button>
+        <div class="spacer"></div>
+        <button class="btn" id="nextq">${isLast?'Review & submit →':'Next →'}</button>
+      </div>
+    </div>`;
+
+  const area=$("#answerArea");
+  if(q.type==="write"){
+    area.innerHTML=`<div class="field"><label>Your written answer ${q.required?'*':'(optional)'}</label><textarea id="w_ans" placeholder="Type your response…">${esc(existing&&existing.text||"")}</textarea></div>`;
+  } else {
+    area.innerHTML=`
+      <div class="recorder">
+        <span class="rec-dot" id="dot"></span>
+        <span class="timer" id="timer">${existing?fmtTime(existing.duration):'0:00'}</span>
+        <button class="btn brass sm" id="recBtn">${existing?'Re-record':'Start recording'}</button>
+        <span class="recstate" id="rstate">Limit ${q.limit}s · auto-stops</span>
+      </div>
+      <div id="playback" style="margin-top:14px">${existing?`<audio controls src="${existing.dataUrl}"></audio> <span class="recorded-badge">✓ recorded (${fmtTime(existing.duration)})</span>`:''}</div>`;
+  }
+
+  $("#prev").onclick=()=>{ if(state.qi>0){state.qi--;render();} };
+
+  if(q.type==="speak"){
+    let recording=false;
+    $("#recBtn").onclick=async()=>{
+      try{ await recorder.ensure(); }
+      catch(e){ const er=$("#qErr"); er.style.display="block"; er.textContent="Microphone blocked. Allow mic access and try again."; return; }
+      if(!recording){
+        recording=true;
+        $("#dot").classList.add("live"); $("#rstate").textContent="Recording… click to stop";
+        $("#recBtn").textContent="Stop"; $("#recBtn").classList.remove("brass"); $("#recBtn").classList.add("danger");
+        $("#playback").innerHTML="";
+        recorder.start(q.limit,(s)=>{$("#timer").textContent=fmtTime(s);},(dataUrl,dur)=>{
+          recording=false; $("#dot").classList.remove("live");
+          $("#recBtn").textContent="Re-record"; $("#recBtn").classList.add("brass"); $("#recBtn").classList.remove("danger");
+          $("#rstate").textContent=`Limit ${q.limit}s · auto-stops`;
+          state.answers[q.id]={type:"speak",dataUrl,duration:dur};
+          $("#playback").innerHTML=`<audio controls src="${dataUrl}"></audio> <span class="recorded-badge">✓ recorded (${fmtTime(dur)})</span>`;
+        });
+      } else { recorder.stop(); }
+    };
+  }
+
+  $("#nextq").onclick=()=>{
+    if(q.type==="write"){
+      const v=$("#w_ans").value.trim();
+      if(q.required&&!v){ showQErr("Please type an answer before continuing."); return; }
+      state.answers[q.id]={type:"write",text:v};
+    } else {
+      if(q.required&&!state.answers[q.id]){ showQErr("Please record your answer before continuing."); return; }
+    }
+    if(isLast){ submit(); } else { state.qi++; render(); }
+  };
+}
+function showQErr(msg){ const e=$("#qErr"); e.style.display="block"; e.textContent=msg; }
+
+/* ---------- Submit ---------- */
+async function submit(){
+  recorder.release();
+  app().innerHTML=`<div class="card center"><h2>Saving your responses…</h2><p class="lede center" style="margin:10px auto 0">Please don't close this window.</p></div>`;
+  const id=uid();
+  const a=state.applicant;
+  const answerMeta=[];
+  // store audio per-question (keeps each storage key small), text inline
+  for(const q of EXAM){
+    const ans=state.answers[q.id];
+    if(!ans){ answerMeta.push({qid:q.id,title:q.title,type:q.type,empty:true}); continue; }
+    if(ans.type==="speak"){
+      const akey=`exam:audio:${id}:${q.id}`;
+      await sSet(akey, ans.dataUrl);
+      answerMeta.push({qid:q.id,title:q.title,type:"speak",audioKey:akey,duration:ans.duration});
+    } else {
+      answerMeta.push({qid:q.id,title:q.title,type:"write",text:ans.text});
+    }
+  }
+  const record={ id, name:a.name, email:a.email, phone:a.phone, experience:a.experience,
+                 position:CONFIG.position, submittedAt:Date.now(), answers:answerMeta };
+  await sSet(`exam:sub:${id}`, JSON.stringify(record));
+  const idx=await getIndex();
+  idx.unshift({id,name:a.name,email:a.email,submittedAt:record.submittedAt,count:answerMeta.filter(x=>!x.empty).length});
+  await setIndex(idx);
+
+  // best-effort email notification via connected Gmail (works inside Claude.ai)
+  let notified=false;
+  if(CONFIG.notifyOnSubmit){ try{ notified=await notifyReviewer(record); }catch(e){ notified=false; } }
+
+  state.screen="done"; state._notified=notified; render();
+}
+
+async function notifyReviewer(record){
+  const body =
+`Send an email using Gmail.
+To: ${CONFIG.reviewerEmail}
+Subject: New spoken-English assessment — ${record.name}
+Message body:
+${record.name} (${record.email}${record.phone?", "+record.phone:""}) just completed the 50deeds.com sales spoken-English assessment on ${fmtDate(record.submittedAt)}.
+
+They recorded ${record.answers.filter(x=>x.type==='speak'&&!x.empty).length} spoken responses for the "${record.position}" role.
+
+Open the assessment Reviewer dashboard and sign in to listen to their recordings.
+
+After sending, reply with only the word: sent`;
+  const res=await fetch("https://api.anthropic.com/v1/messages",{
+    method:"POST", headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({
+      model:"claude-sonnet-4-20250514", max_tokens:1000,
+      messages:[{role:"user",content:body}],
+      mcp_servers:[{type:"url",url:"https://gmailmcp.googleapis.com/mcp/v1",name:"gmail"}]
+    })
+  });
+  if(!res.ok) return false;
+  const data=await res.json();
+  const text=(data.content||[]).filter(i=>i.type==="text").map(i=>i.text).join(" ").toLowerCase();
+  return text.includes("sent");
+}
+
+/* ---------- Done ---------- */
+function rDone(){
+  app().innerHTML=`
+    <div class="card center">
+      <div class="big-ok"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#FBF8F2" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></div>
+      <h1 style="text-align:center">Assessment submitted</h1>
+      <p class="lede" style="margin:0 auto 4px">Thank you${state.applicant?`, ${esc(state.applicant.name.split(" ")[0])}`:''}. Your responses have been saved${state._notified?" and the hiring manager has been notified by email":""}.</p>
+      <p class="hint">You may now close this window. Someone will be in touch about next steps.</p>
+    </div>`;
+}
+
+/* ---------- Reviewer login ---------- */
+function rReviewerLogin(){
+  app().innerHTML=`
+    <div class="card">
+      <div class="eyebrow">Hiring manager</div>
+      <h1>Reviewer sign-in</h1>
+      <p class="lede">Enter the reviewer passcode to listen to candidate submissions.</p>
+      <div class="field" style="max-width:320px"><label>Passcode</label><input id="pc" type="password" placeholder="••••••••"></div>
+      <div class="err" id="pcErr" style="display:none"></div>
+      <div class="btnrow">
+        <button class="btn ghost sm" id="back">← Applicant view</button>
+        <div class="spacer"></div>
+        <button class="btn" id="enter">Enter dashboard →</button>
+      </div>
+    </div>`;
+  $("#back").onclick=()=>{state.screen="welcome";render();};
+  const tryEnter=()=>{
+    if($("#pc").value===CONFIG.reviewerPasscode){ state.screen="reviewer"; render(); }
+    else { const e=$("#pcErr"); e.style.display="block"; e.textContent="Incorrect passcode."; }
+  };
+  $("#enter").onclick=tryEnter;
+  $("#pc").addEventListener("keydown",e=>{ if(e.key==="Enter") tryEnter(); });
+}
+
+/* ---------- Reviewer dashboard ---------- */
+async function rReviewer(){
+  app().innerHTML=`<div class="card center"><h2>Loading submissions…</h2></div>`;
+  const idx=await getIndex();
+  let html=`
+    <div class="card">
+      <div class="toolbar">
+        <div class="eyebrow" style="margin:0">Candidate submissions</div>
+        <div class="spacer"></div>
+        <span class="count">${idx.length} submission${idx.length===1?'':'s'}</span>
+        <button class="btn ghost sm" id="refresh">↻ Refresh</button>
+        <button class="btn ghost sm" id="signout">Sign out</button>
+      </div>`;
+  if(!idx.length){
+    html+=`<div class="empty">No submissions yet.<br>Candidate recordings will appear here automatically.</div>`;
+  } else {
+    html+=idx.map(s=>`
+      <div class="sub" data-id="${s.id}">
+        <div class="sub-head">
+          <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          <div>
+            <div class="who">${esc(s.name)}</div>
+            <div class="meta">${esc(s.email)} · ${fmtDate(s.submittedAt)} · ${s.count} response${s.count===1?'':'s'}</div>
+          </div>
+        </div>
+        <div class="sub-body" id="body-${s.id}"></div>
+      </div>`).join("");
+  }
+  html+=`</div>`;
+  app().innerHTML=html;
+
+  $("#signout").onclick=()=>{state.screen="welcome";render();};
+  $("#refresh").onclick=()=>rReviewer();
+
+  document.querySelectorAll(".sub").forEach(el=>{
+    el.querySelector(".sub-head").onclick=async()=>{
+      const open=el.classList.toggle("open");
+      const body=el.querySelector(".sub-body");
+      if(open && !body.dataset.loaded){ await loadSubmission(el.dataset.id, body); body.dataset.loaded="1"; }
+    };
+  });
+}
+
+async function loadSubmission(id, container){
+  container.innerHTML=`<div class="hint" style="padding:14px 0">Loading recordings…</div>`;
+  const raw=await sGet(`exam:sub:${id}`);
+  if(!raw){ container.innerHTML=`<div class="err" style="padding:14px 0">Could not load this submission.</div>`; return; }
+  const rec=JSON.parse(raw);
+  let html="";
+  for(const a of rec.answers){
+    const q=EXAM.find(x=>x.id===a.qid)||{};
+    html+=`<div class="ans"><h3>${esc(a.title||q.title||a.qid)}</h3><p class="qp">${esc(q.instruction||"")}</p>`;
+    if(a.empty){ html+=`<div class="hint">— no response —</div>`; }
+    else if(a.type==="write"){ html+=`<div class="txt">${esc(a.text)}</div>`; }
+    else { html+=`<div data-audio="${a.audioKey}" data-dur="${a.duration}"><button class="btn ghost sm loadbtn">▶ Load &amp; play recording (${fmtTime(a.duration)})</button></div>`; }
+    html+=`</div>`;
+  }
+  container.innerHTML=html;
+  container.querySelectorAll("[data-audio]").forEach(d=>{
+    const btn=d.querySelector(".loadbtn");
+    btn.onclick=async()=>{
+      btn.textContent="Loading…"; btn.disabled=true;
+      const dataUrl=await sGet(d.dataset.audio);
+      if(dataUrl){ d.innerHTML=`<audio controls autoplay src="${dataUrl}"></audio>`; }
+      else { d.innerHTML=`<span class="err">Recording unavailable.</span>`; }
+    };
+  });
+}
+
+/* ============================ INIT ============================ */
+$("#modeSwitch").addEventListener("click",e=>{
+  e.preventDefault();
+  state.screen = (state.screen==="reviewerLogin"||state.screen==="reviewer") ? "welcome" : "reviewerLogin";
+  render();
+});
+render();
+</script>
