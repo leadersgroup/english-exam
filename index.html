@@ -241,9 +241,8 @@ const EXAM = [
     title:"5 · Pronunciation & clarity",
     instruction:"Read each legal term clearly and distinctly. These come up constantly on calls.",
     block:{kind:"terms", items:[
-      "quitclaim deed","warranty deed","grantor","grantee","beneficiary",
-      "revocable living trust","fiduciary","ancillary probate","encumbrance",
-      "recordation","transfer-on-death deed","lady bird deed"
+      "quitclaim deed","grantor","grantee",
+      "revocable living trust","encumbrance","transfer-on-death deed"
     ]}
   },
   {
@@ -480,9 +479,14 @@ function rExamIntro(){
       $("#mcStart").textContent="Stop test";
       recorder.start(8,(s)=>{$("#mcTimer").textContent=fmtTime(s);},(dataUrl,dur,peak)=>{
         recording=false; $("#mcDot").classList.remove("live");
-        $("#mcStart").textContent="Re-record test";
-        $("#mcPlay").innerHTML=`<audio controls src="${dataUrl}"></audio>`;
         const silent = recorder.analyser && peak < 0.01;
+        // Close the mic before playback: an open mic (echo cancellation / Bluetooth headset call mode)
+        // can duck or reroute the speaker output so the playback is inaudible.
+        recorder.release();
+        $("#mcStart").textContent="Re-record test";
+        let src=dataUrl;
+        try{ src=URL.createObjectURL(new Blob(recorder.chunks,{type:recorder.mime||"audio/webm"})); }catch(e){}
+        $("#mcPlay").innerHTML=`<audio controls preload="auto" src="${src}"></audio>`;
         if(silent){
           $("#mcState").textContent="We didn't hear anything";
           const er=$("#mcErr"); er.style.display="block";
