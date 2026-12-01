@@ -341,7 +341,7 @@
     <a href="#" class="modeswitch" id="modeSwitch">Reviewer sign-in →</a>
   </header>
   <div id="app"></div>
-  <div class="foot">50deeds.com · Sales Spoken-English Assessment · Powered by 50deeds LLC</div>
+  <div class="foot">50deeds.com · Spoken-English Assessment · Powered by 50deeds LLC</div>
 </div>
 
 <script>
@@ -392,7 +392,7 @@ const EXAM = [
   {
     id:"intro", type:"speak", limit:60, required:true,
     title:"1 · Introduction", short:"Introduction",
-    instruction:"Tell us about yourself. State your name, your sales background, and why you'd be effective calling estate planning & trust attorneys. Speak naturally — this warms you up (50deeds.com offers legal service to estate planning & trust attorneys in all 50 States).",
+    instruction:"Tell us about yourself. State your name, your background, and why you'd be effective calling estate planning & trust attorneys. Speak naturally — this warms you up (50deeds.com offers legal service to estate planning & trust attorneys in all 50 States).",
     block:null
   },
   {
@@ -930,7 +930,7 @@ async function notifyReviewer(record){
 To: ${CONFIG.reviewerEmail}
 Subject: New spoken-English assessment — ${record.name}
 Message body:
-${record.name} (${record.email}${record.phone?", "+record.phone:""}) just completed the 50deeds.com sales spoken-English assessment on ${fmtDate(record.submittedAt)}.
+${record.name} (${record.email}${record.phone?", "+record.phone:""}) just completed the 50deeds.com spoken-English assessment on ${fmtDate(record.submittedAt)}.
 
 They recorded ${record.answers.filter(x=>x.type==='speak'&&!x.empty).length} spoken responses for the "${record.position}" role.
 
