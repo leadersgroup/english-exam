@@ -112,6 +112,23 @@
   .microw select{flex:1 1 220px;min-width:0;max-width:100%;padding:6px 8px;font:inherit;border:1px solid var(--line);border-radius:6px;background:transparent;color:inherit}
   .meter{flex:1 1 140px;height:10px;border-radius:5px;background:var(--line);overflow:hidden}
   .meterbar{height:100%;width:0;background:#3c9a5f;transition:width .08s linear}
+  .mstep{display:flex;gap:14px;margin-top:14px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px;transition:opacity .2s}
+  .mstep.locked{opacity:.45;pointer-events:none}
+  .mstep.active{border-color:var(--brass,#b08d57);box-shadow:0 0 0 3px rgba(176,141,87,.15)}
+  .mnum{flex:none;width:26px;height:26px;border-radius:50%;background:var(--line);display:grid;place-items:center;font-weight:600;font-size:14px}
+  .mstep.active .mnum{background:var(--brass,#b08d57);color:#fff}
+  .mstep.done .mnum{background:#3c9a5f;color:#fff;font-size:0}
+  .mstep.done .mnum::after{content:"✓";font-size:14px}
+  .mbody{flex:1;min-width:0}
+  .mtitle{font-weight:600}
+  .mdesc{font-size:14px;color:var(--muted);margin-top:3px}
+  .mact{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:10px}
+  .mstatus{font-size:14px;margin-top:8px;color:var(--muted)}
+  .mstatus:empty{display:none}
+  .mstatus.ok{color:#2f7d4b}
+  .mstatus.warn{color:var(--rec,#a33a2b)}
+  .mact .rec-dot:not(.live){display:none}
+  .microw select.attn{border-color:var(--rec,#a33a2b);box-shadow:0 0 0 3px rgba(163,58,43,.15)}
   .rec-dot{width:11px;height:11px;border-radius:50%;background:var(--line)}
   .rec-dot.live{background:var(--rec);box-shadow:0 0 0 0 rgba(163,58,43,.5);animation:pulse 1.3s infinite}
   @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(163,58,43,.45)}70%{box-shadow:0 0 0 12px rgba(163,58,43,0)}100%{box-shadow:0 0 0 0 rgba(163,58,43,0)}}
@@ -235,21 +252,6 @@ const EXAM = [
       "Why would I trust an outside company with my client's property records?",
       "$299 sounds fine — but how do I know the recording will actually be accepted by the county?"
     ]}
-  },
-  {
-    id:"pronunciation", type:"speak", limit:60, required:true,
-    title:"5 · Pronunciation & clarity",
-    instruction:"Read each legal term clearly and distinctly. These come up constantly on calls.",
-    block:{kind:"terms", items:[
-      "quitclaim deed","grantor","grantee",
-      "revocable living trust","encumbrance","transfer-on-death deed"
-    ]}
-  },
-  {
-    id:"writing", type:"write", required:false,
-    title:"6 · Written follow-up (optional)",
-    instruction:"Briefly (2–4 sentences), draft the follow-up email you'd send after a call where the attorney said \"send something over.\"",
-    block:null
   }
 ];
 
@@ -363,16 +365,16 @@ function rWelcome(){
     <div class="card">
       <div class="eyebrow">${esc(CONFIG.position)}</div>
       <h1>Spoken English Assessment</h1>
-      <p class="lede">This short assessment lets us hear how you sound on a real sales call. You'll record six brief spoken responses — an introduction, a script read, a live pitch, objection handling, and a pronunciation check. It takes about 8–10 minutes.</p>
+      <p class="lede">This short assessment lets us hear how you sound on a real sales call. You'll record four brief spoken responses — an introduction, a script read, a live pitch, and objection handling. It takes about 3–4 minutes.</p>
       <div class="prompt">
         <div class="script">
-          <strong>What you'll need:</strong> a quiet space, a working microphone, and a few uninterrupted minutes.
+          <strong>What you'll need:</strong> a quiet space, a working microphone on your computer, and a few uninterrupted minutes.
           Each question shows a timer. You can re-record any answer before moving on.
         </div>
       </div>
       <div class="btnrow">
         <button class="btn" id="begin">Begin assessment →</button>
-        <span class="pill">⏱ ~10 minutes</span>
+        <span class="pill">⏱ ~4 minutes</span>
         <span class="pill">🎤 microphone required</span>
       </div>
     </div>`;
@@ -416,34 +418,88 @@ function rExamIntro(){
     <div class="card">
       <div class="eyebrow">Microphone check</div>
       <h1>Let's test your mic</h1>
-      <p class="lede">Click below to allow microphone access, then record a quick 3–5 second test and play it back. If you can hear yourself clearly, you're ready.</p>
-      <div class="recorder" id="mc">
-        <span class="rec-dot" id="mcDot"></span>
-        <span class="timer" id="mcTimer">0:00</span>
-        <button class="btn brass sm" id="mcStart">Allow mic & record test</button>
-        <span class="recstate" id="mcState">Microphone not started</span>
+      <p class="lede">Three quick steps to make sure we can hear you clearly.</p>
+
+      <div class="mstep" id="s1">
+        <div class="mnum">1</div>
+        <div class="mbody">
+          <div class="mtitle">Allow microphone access</div>
+          <div class="mdesc">Your browser will ask for permission. Click <b>Allow</b>.</div>
+          <div class="mact"><button class="btn brass sm" id="mcAllow">Allow microphone</button></div>
+        </div>
       </div>
-      <div class="microw" id="mcRow" style="display:none">
-        <label for="mcDev">Microphone</label>
-        <select id="mcDev"></select>
-        <div class="meter" title="Input level"><div class="meterbar" id="mcLvl"></div></div>
+
+      <div class="mstep locked" id="s2">
+        <div class="mnum">2</div>
+        <div class="mbody">
+          <div class="mtitle">Choose a microphone that hears you</div>
+          <div class="mdesc">Say a few words. The green bar should move. If it doesn't, pick another microphone from the list.</div>
+          <div class="microw">
+            <select id="mcDev" aria-label="Microphone"></select>
+            <div class="meter" title="Input level"><div class="meterbar" id="mcLvl"></div></div>
+          </div>
+          <div class="mstatus" id="mcHear">Waiting for microphone…</div>
+        </div>
       </div>
-      <div class="note" id="mcHint" style="display:none">Speak now — the green bar should move when you talk. If it doesn't, pick a different microphone above, and check that your mic isn't muted (system settings or a headset mute switch).</div>
-      <div id="mcPlay" style="margin-top:14px"></div>
+
+      <div class="mstep locked" id="s3">
+        <div class="mnum">3</div>
+        <div class="mbody">
+          <div class="mtitle">Record a test and listen to it</div>
+          <div class="mdesc">Click record and say: <i>"Hello, this is a microphone test."</i> It stops automatically after 5 seconds. Then press play to listen.</div>
+          <div class="mact">
+            <button class="btn brass sm" id="mcRec">● Record 5-second test</button>
+            <span class="rec-dot" id="mcDot"></span>
+            <span class="timer" id="mcTimer" style="font-size:18px;min-width:0"></span>
+          </div>
+          <div id="mcPlay" style="margin-top:12px"></div>
+          <div class="mstatus" id="mcState"></div>
+        </div>
+      </div>
+
       <div class="err" id="mcErr" style="display:none"></div>
       <div class="note">🔒 Recordings are saved securely so the hiring manager can listen. Speak as if you're on a live call.</div>
       <div class="btnrow">
         <button class="btn ghost sm" id="back">← Back</button>
         <div class="spacer"></div>
-        <button class="btn" id="start" disabled>Start the assessment →</button>
+        <button class="btn" id="start" disabled>I can hear myself — start →</button>
       </div>
     </div>`;
-  $("#back").onclick=()=>{state.screen="login";render();};
-  let recording=false, raf=null;
+  $("#back").onclick=()=>{ recorder.release(); state.screen="login"; render(); };
+
+  const TEST_SECS=5, HEAR_LVL=0.015;
+  let recording=false, raf=null, heard=false, loudMs=0, openedAt=0, lastT=0;
+  const step=(id,cls)=>{ const el=$("#"+id); el.classList.remove("locked","done","active"); if(cls) el.classList.add(cls); };
+  const showErr=t=>{ const er=$("#mcErr"); er.style.display=t?"block":"none"; er.textContent=t||""; };
+  const setHear=(cls,html)=>{ const h=$("#mcHear"); h.className="mstatus "+(cls||""); h.innerHTML=html; };
+  const micName=()=>{ const o=$("#mcDev").selectedOptions[0]; return o?o.textContent:"this microphone"; };
+
+  const resetTest=()=>{
+    $("#mcPlay").innerHTML=""; $("#mcState").textContent=""; $("#mcState").className="mstatus";
+    $("#mcRec").textContent="● Record 5-second test"; $("#mcTimer").textContent="";
+    $("#start").disabled=true;
+  };
+  const markHeard=()=>{
+    heard=true;
+    setHear("ok",`✓ We can hear you on <b>${esc(micName())}</b>.`);
+    $("#mcDev").classList.remove("attn");
+    step("s2","done"); if($("#s3").classList.contains("locked")) step("s3","active");
+  };
   const meterLoop=()=>{
     const bar=$("#mcLvl"); if(!bar){ cancelAnimationFrame(raf); raf=null; return; }
     const l=recorder.level();
     bar.style.width=(l<0?0:Math.min(100,Math.round(Math.sqrt(l)*260)))+"%";
+    if(l>=0 && !recording){
+      if(!heard){
+        const now=performance.now(), dt=lastT?Math.min(100,now-lastT):0; lastT=now;
+        if(l>HEAR_LVL) loudMs+=dt;
+        if(loudMs>150) markHeard();
+        else if(performance.now()-openedAt>6000){
+          setHear("warn",`No sound from <b>${esc(micName())}</b>. Choose a different microphone from the list above, or check that it isn't muted.`);
+          $("#mcDev").classList.add("attn");
+        }
+      }
+    }
     raf=requestAnimationFrame(meterLoop);
   };
   const fillDevices=async ()=>{
@@ -456,50 +512,65 @@ function rExamIntro(){
   };
   const openMic=async (deviceId)=>{
     await recorder.ensure(deviceId);
-    $("#mcRow").style.display="flex"; $("#mcHint").style.display="block";
     await fillDevices();
     if(!raf) meterLoop();
+    if(!recorder.analyser && !heard) markHeard(); // can't measure level in this browser — don't block
   };
-  $("#mcDev").onchange=async e=>{
-    if(recording) recorder.stop();
-    try{ await openMic(e.target.value); $("#mcErr").style.display="none"; }
-    catch(err){ const er=$("#mcErr"); er.style.display="block"; er.textContent="Couldn't open that microphone. Please pick another one."; }
+  const listen=()=>{ // (re)start listening for a voice on the selected mic
+    heard=false; loudMs=0; lastT=0; openedAt=performance.now();
+    setHear("",`Listening on <b>${esc(micName())}</b>… say something.`);
+    step("s2","active"); step("s3","locked"); resetTest();
   };
-  $("#mcStart").onclick=async ()=>{
-    try{
-      await openMic();
-    }catch(e){
-      const er=$("#mcErr"); er.style.display="block";
-      er.textContent="Microphone access was blocked. Please allow microphone permission in your browser and try again.";
+
+  $("#mcAllow").onclick=async ()=>{
+    try{ await openMic(); }
+    catch(e){
+      showErr("Microphone access was blocked. Click the 🔒 / camera icon in your browser's address bar, allow the microphone, then click “Allow microphone” again.");
       return;
     }
-    if(!recording){
-      recording=true; $("#mcErr").style.display="none";
-      $("#mcDot").classList.add("live"); $("#mcState").textContent="Recording test… click to stop";
-      $("#mcStart").textContent="Stop test";
-      recorder.start(8,(s)=>{$("#mcTimer").textContent=fmtTime(s);},(dataUrl,dur,peak)=>{
-        recording=false; $("#mcDot").classList.remove("live");
-        const silent = recorder.analyser && peak < 0.01;
-        // Close the mic before playback: an open mic (echo cancellation / Bluetooth headset call mode)
-        // can duck or reroute the speaker output so the playback is inaudible.
-        recorder.release();
-        $("#mcStart").textContent="Re-record test";
-        let src=dataUrl;
-        try{ src=URL.createObjectURL(new Blob(recorder.chunks,{type:recorder.mime||"audio/webm"})); }catch(e){}
-        $("#mcPlay").innerHTML=`<audio controls preload="auto" src="${src}"></audio>`;
-        if(silent){
-          $("#mcState").textContent="We didn't hear anything";
-          const er=$("#mcErr"); er.style.display="block";
-          er.textContent=`Your test recording seems silent (using "${recorder.currentLabel()||"default microphone"}"). Choose a different microphone above or unmute your mic, then re-record.`;
-          $("#start").disabled=true;
-        } else {
-          $("#mcState").textContent="Test recorded — play it back below";
-          $("#start").disabled=false;
-        }
-      });
-    } else {
-      recorder.stop();
-    }
+    showErr("");
+    step("s1","done"); $("#mcAllow").textContent="✓ Allowed"; $("#mcAllow").disabled=true;
+    listen();
+    if(!recorder.analyser) markHeard();
+  };
+
+  $("#mcDev").onchange=async e=>{
+    if(recording) recorder.stop();
+    try{ await openMic(e.target.value); showErr(""); listen(); if(!recorder.analyser) markHeard(); }
+    catch(err){ showErr("Couldn't open that microphone. Please pick another one."); }
+  };
+
+  $("#mcRec").onclick=async ()=>{
+    if(recording) return;
+    try{ await openMic(); }catch(e){ showErr("Couldn't open the microphone. Please pick another one in step 2."); return; }
+    showErr(""); resetTest(); recording=true;
+    $("#mcRec").disabled=true; $("#mcDev").disabled=true;
+    $("#mcDot").classList.add("live"); $("#mcRec").textContent="Recording… speak now";
+    recorder.start(TEST_SECS,(s)=>{$("#mcTimer").textContent=`${TEST_SECS-s}s left`;},(dataUrl,dur,peak)=>{
+      recording=false; $("#mcDot").classList.remove("live"); $("#mcTimer").textContent="";
+      $("#mcRec").disabled=false; $("#mcDev").disabled=false;
+      const silent = recorder.analyser && peak < 0.01;
+      // Close the mic before playback: an open mic (echo cancellation / Bluetooth headset call mode)
+      // can duck or reroute the speaker output so the playback is inaudible.
+      recorder.release();
+      $("#mcRec").textContent="↻ Record again";
+      if(silent){
+        $("#mcState").className="mstatus warn";
+        $("#mcState").innerHTML=`The test was silent. Go back to step 2 and choose a different microphone.`;
+        heard=false; step("s2","active"); step("s3","active");
+        setHear("warn",`Pick another microphone from the list, then record again.`);
+        $("#mcDev").classList.add("attn");
+        return;
+      }
+      let src=dataUrl;
+      try{ src=URL.createObjectURL(new Blob(recorder.chunks,{type:recorder.mime||"audio/webm"})); }catch(e){}
+      $("#mcPlay").innerHTML=`<audio controls preload="auto" src="${src}"></audio>`;
+      $("#mcState").className="mstatus";
+      $("#mcState").innerHTML=`Press ▶ to listen. Hear yourself clearly? Click <b>“I can hear myself — start”</b>. If not, choose another microphone in step 2 and record again.`;
+      setHear("",`Microphone paused while you listen. Change it here if needed.`);
+      step("s3","done");
+      $("#start").disabled=false;
+    });
   };
   $("#start").onclick=()=>{ state.qi=0; state.screen="exam"; render(); };
 }
