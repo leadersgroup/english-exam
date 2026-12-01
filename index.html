@@ -108,6 +108,10 @@
   /* recorder */
   .recorder{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-top:18px;
     background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+  .microw{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px;font-size:14px}
+  .microw select{flex:1 1 220px;min-width:0;max-width:100%;padding:6px 8px;font:inherit;border:1px solid var(--line);border-radius:6px;background:transparent;color:inherit}
+  .meter{flex:1 1 140px;height:10px;border-radius:5px;background:var(--line);overflow:hidden}
+  .meterbar{height:100%;width:0;background:#3c9a5f;transition:width .08s linear}
   .rec-dot{width:11px;height:11px;border-radius:50%;background:var(--line)}
   .rec-dot.live{background:var(--rec);box-shadow:0 0 0 0 rgba(163,58,43,.5);animation:pulse 1.3s infinite}
   @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(163,58,43,.45)}70%{box-shadow:0 0 0 12px rgba(163,58,43,0)}100%{box-shadow:0 0 0 0 rgba(163,58,43,0)}}
@@ -287,21 +291,48 @@ function pickMime(){
   return "";
 }
 class Recorder{
-  constructor(){ this.stream=null;this.mr=null;this.chunks=[];this.mime="";this.tick=null;this.sec=0;this.onTick=null;this.onStop=null;this.limit=120; }
-  async ensure(){
-    if(this.stream) return true;
-    this.stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
+  constructor(){ this.stream=null;this.mr=null;this.chunks=[];this.mime="";this.tick=null;this.sec=0;this.onTick=null;this.onStop=null;this.limit=120;this.deviceId="";this.peak=0;this.ctx=null;this.analyser=null;this.src=null; }
+  async ensure(deviceId){
+    if(deviceId!==undefined && deviceId!==this.deviceId && this.stream){ this.release(); }
+    if(deviceId!==undefined) this.deviceId=deviceId;
+    if(this.stream && this.stream.getAudioTracks().some(t=>t.readyState==="live")) return true;
+    const audio={echoCancellation:true,noiseSuppression:true,autoGainControl:true};
+    if(this.deviceId) audio.deviceId={exact:this.deviceId};
+    this.stream = await navigator.mediaDevices.getUserMedia({audio});
+    this.setupMeter();
     return true;
   }
+  setupMeter(){
+    try{
+      const AC=window.AudioContext||window.webkitAudioContext; if(!AC) return;
+      if(!this.ctx) this.ctx=new AC();
+      if(this.ctx.state==="suspended") this.ctx.resume();
+      if(this.src){ try{this.src.disconnect();}catch(e){} }
+      this.src=this.ctx.createMediaStreamSource(this.stream);
+      this.analyser=this.ctx.createAnalyser(); this.analyser.fftSize=1024;
+      this.src.connect(this.analyser);
+      this.buf=new Float32Array(this.analyser.fftSize);
+    }catch(e){ this.analyser=null; }
+  }
+  level(){ // 0..1 RMS-ish level of the current input
+    if(!this.analyser) return -1;
+    this.analyser.getFloatTimeDomainData(this.buf);
+    let sum=0; for(let i=0;i<this.buf.length;i++) sum+=this.buf[i]*this.buf[i];
+    const rms=Math.sqrt(sum/this.buf.length);
+    if(rms>this.peak) this.peak=rms;
+    return rms;
+  }
+  currentLabel(){ const t=this.stream&&this.stream.getAudioTracks()[0]; return t?t.label:""; }
   start(limit,onTick,onStop){
-    this.limit=limit; this.onTick=onTick; this.onStop=onStop; this.chunks=[]; this.sec=0;
+    this.limit=limit; this.onTick=onTick; this.onStop=onStop; this.chunks=[]; this.sec=0; this.peak=0;
+    if(this.ctx&&this.ctx.state==="suspended") this.ctx.resume();
     this.mime=pickMime();
     this.mr=new MediaRecorder(this.stream, this.mime?{mimeType:this.mime,audioBitsPerSecond:32000}:{audioBitsPerSecond:32000});
     this.mr.ondataavailable=e=>{ if(e.data&&e.data.size) this.chunks.push(e.data); };
     this.mr.onstop=()=>{
       const blob=new Blob(this.chunks,{type:this.mime||"audio/webm"});
       const reader=new FileReader();
-      reader.onloadend=()=>{ if(this.onStop) this.onStop(reader.result, this.sec); };
+      reader.onloadend=()=>{ if(this.onStop) this.onStop(reader.result, this.sec, this.peak); };
       reader.readAsDataURL(blob);
     };
     this.mr.start();
@@ -312,7 +343,8 @@ class Recorder{
     },1000);
   }
   stop(){ if(this.tick){clearInterval(this.tick);this.tick=null;} if(this.mr&&this.mr.state!=="inactive"){ try{this.mr.stop();}catch(e){} } }
-  release(){ this.stop(); if(this.stream){ this.stream.getTracks().forEach(t=>t.stop()); this.stream=null; } }
+  release(){ this.stop(); if(this.stream){ this.stream.getTracks().forEach(t=>t.stop()); this.stream=null; }
+    if(this.src){ try{this.src.disconnect();}catch(e){} this.src=null; } this.analyser=null; }
 }
 const recorder = new Recorder();
 
@@ -392,6 +424,12 @@ function rExamIntro(){
         <button class="btn brass sm" id="mcStart">Allow mic & record test</button>
         <span class="recstate" id="mcState">Microphone not started</span>
       </div>
+      <div class="microw" id="mcRow" style="display:none">
+        <label for="mcDev">Microphone</label>
+        <select id="mcDev"></select>
+        <div class="meter" title="Input level"><div class="meterbar" id="mcLvl"></div></div>
+      </div>
+      <div class="note" id="mcHint" style="display:none">Speak now — the green bar should move when you talk. If it doesn't, pick a different microphone above, and check that your mic isn't muted (system settings or a headset mute switch).</div>
       <div id="mcPlay" style="margin-top:14px"></div>
       <div class="err" id="mcErr" style="display:none"></div>
       <div class="note">🔒 Recordings are saved securely so the hiring manager can listen. Speak as if you're on a live call.</div>
@@ -402,24 +440,58 @@ function rExamIntro(){
       </div>
     </div>`;
   $("#back").onclick=()=>{state.screen="login";render();};
-  let recording=false;
+  let recording=false, raf=null;
+  const meterLoop=()=>{
+    const bar=$("#mcLvl"); if(!bar){ cancelAnimationFrame(raf); raf=null; return; }
+    const l=recorder.level();
+    bar.style.width=(l<0?0:Math.min(100,Math.round(Math.sqrt(l)*260)))+"%";
+    raf=requestAnimationFrame(meterLoop);
+  };
+  const fillDevices=async ()=>{
+    try{
+      const devs=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==="audioinput");
+      const cur=recorder.stream&&recorder.stream.getAudioTracks()[0];
+      const curId=recorder.deviceId||(cur&&cur.getSettings&&cur.getSettings().deviceId)||"";
+      $("#mcDev").innerHTML=devs.map((d,i)=>`<option value="${esc(d.deviceId)}" ${d.deviceId===curId?"selected":""}>${esc(d.label||("Microphone "+(i+1)))}</option>`).join("");
+    }catch(e){}
+  };
+  const openMic=async (deviceId)=>{
+    await recorder.ensure(deviceId);
+    $("#mcRow").style.display="flex"; $("#mcHint").style.display="block";
+    await fillDevices();
+    if(!raf) meterLoop();
+  };
+  $("#mcDev").onchange=async e=>{
+    if(recording) recorder.stop();
+    try{ await openMic(e.target.value); $("#mcErr").style.display="none"; }
+    catch(err){ const er=$("#mcErr"); er.style.display="block"; er.textContent="Couldn't open that microphone. Please pick another one."; }
+  };
   $("#mcStart").onclick=async ()=>{
     try{
-      await recorder.ensure();
+      await openMic();
     }catch(e){
       const er=$("#mcErr"); er.style.display="block";
       er.textContent="Microphone access was blocked. Please allow microphone permission in your browser and try again.";
       return;
     }
     if(!recording){
-      recording=true;
+      recording=true; $("#mcErr").style.display="none";
       $("#mcDot").classList.add("live"); $("#mcState").textContent="Recording test… click to stop";
       $("#mcStart").textContent="Stop test";
-      recorder.start(5,(s)=>{$("#mcTimer").textContent=fmtTime(s);},(dataUrl)=>{
+      recorder.start(8,(s)=>{$("#mcTimer").textContent=fmtTime(s);},(dataUrl,dur,peak)=>{
         recording=false; $("#mcDot").classList.remove("live");
-        $("#mcStart").textContent="Re-record test"; $("#mcState").textContent="Test recorded — play it back below";
+        $("#mcStart").textContent="Re-record test";
         $("#mcPlay").innerHTML=`<audio controls src="${dataUrl}"></audio>`;
-        $("#start").disabled=false;
+        const silent = recorder.analyser && peak < 0.01;
+        if(silent){
+          $("#mcState").textContent="We didn't hear anything";
+          const er=$("#mcErr"); er.style.display="block";
+          er.textContent=`Your test recording seems silent (using "${recorder.currentLabel()||"default microphone"}"). Choose a different microphone above or unmute your mic, then re-record.`;
+          $("#start").disabled=true;
+        } else {
+          $("#mcState").textContent="Test recorded — play it back below";
+          $("#start").disabled=false;
+        }
       });
     } else {
       recorder.stop();
